@@ -11,8 +11,36 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from harvest import get_sessions_for_date
-from analyze import analyze_day, check_api_health, _cache_path
+from analyze import analyze_day, check_api_health, has_cli_fallback, _cache_path
 from report import generate_html
+
+_SKILL_TEMPLATE = """\
+---
+description: Generate a Claude Code activity report for today or a specific date. Use when asked "what did I do today", "show my activity", or "generate a report". Accepts the same date arguments as the CLI (e.g. /whatidid --from 7D).
+argument-hint: "[--date DATE | --from DATE [--to DATE] | --refresh]"
+allowed-tools: Bash(python3 {script_path}*)
+---
+
+Run the claude-whatidid report tool:
+
+```!
+python3 {script_path} --no-open $ARGUMENTS
+```
+
+Summarize the activity report above. Call out the most significant goals accomplished, total estimated human-equivalent hours, and any patterns worth noting. Keep it to 3-5 bullet points.
+"""
+
+
+# ── skill install ────────────────────────────────────────────────────────────
+
+def _install_skill() -> None:
+    script_path = Path(__file__).resolve()
+    skill_dir = Path.home() / ".claude" / "skills" / "whatidid"
+    skill_file = skill_dir / "SKILL.md"
+    skill_dir.mkdir(parents=True, exist_ok=True)
+    skill_file.write_text(_SKILL_TEMPLATE.format(script_path=script_path), encoding="utf-8")
+    print(f"Installed /whatidid skill  ->  {skill_file}")
+    print("Use /whatidid inside any Claude Code session.")
 
 
 # ── date parsing ─────────────────────────────────────────────────────────────
@@ -65,12 +93,19 @@ def _merge_analyses(day_analyses: list[dict]) -> dict:
         merged_sessions.extend(day.get("sessions", []))
         total_hours += sum(g.get("human_hours", 0) for g in day.get("goals", []))
 
-    # Use last day's narrative fields as the headline
-    last = day_analyses[-1]
+    projects = list(dict.fromkeys(g.get("project", "") for g in merged_goals if g.get("project")))
+    proj_str = ", ".join(projects[:3]) + (" +" + str(len(projects) - 3) + " more" if len(projects) > 3 else "")
+    n_days = len(day_analyses)
+    headline = (
+        f"{len(merged_goals)} goals across {len(projects)} project(s) "
+        f"over {n_days} days ({total_hours:.1f}h estimated)"
+    )
+    narrative = f"Work over {n_days} days covering {proj_str}. {total_hours:.1f}h of human-equivalent effort."
+
     return {
-        "headline": last.get("headline", ""),
-        "primary_focus": last.get("primary_focus", ""),
-        "day_narrative": last.get("day_narrative", ""),
+        "headline": headline,
+        "primary_focus": day_analyses[-1].get("primary_focus", ""),
+        "day_narrative": narrative,
         "goals": merged_goals,
         "sessions": merged_sessions,
         "total_human_hours": total_hours,
@@ -109,7 +144,7 @@ def _print_summary(analysis: dict, date_label: str) -> None:
 # ── API health check with retry ───────────────────────────────────────────────
 
 def _ensure_api_ready(skip_check: bool = False) -> bool:
-    """Return True when the API is reachable. Prompts the user on failure."""
+    """Return True when analysis can proceed (API or CLI fallback available)."""
     if skip_check:
         return True
 
@@ -118,12 +153,15 @@ def _ensure_api_ready(skip_check: bool = False) -> bool:
         return True
 
     if status == "auth":
-        print(f"\n[!] Anthropic API auth error: {msg}")
-        print("    Set ANTHROPIC_API_KEY to a valid key and re-run.")
-        print("    Tip: export ANTHROPIC_API_KEY=sk-ant-...")
+        if has_cli_fallback():
+            print("  (No API key — will use claude CLI for analysis.)")
+            return True
+        print(f"\n[!] No API key and claude CLI not found.")
+        print("    Set ANTHROPIC_API_KEY, or install Claude Code (https://claude.ai/code).")
+        print("    Tip: echo 'sk-ant-...' > ~/.anthropic_api_key")
         return False
 
-    # status == "down"
+    # status == "down" — API reachable but erroring
     print(f"\n[!] Anthropic API unavailable: {msg}")
     print("    Will fall back to heuristic analysis (no LLM).")
     answer = input("    Continue anyway? [y/N] ").strip().lower()
@@ -177,12 +215,17 @@ API key  : set ANTHROPIC_API_KEY environment variable
     p.add_argument("--no-open", action="store_true", help="Don't open the report in a browser")
     p.add_argument("--no-api-check", action="store_true", help="Skip API health check at startup")
     p.add_argument("--output", metavar="FILE", help="Custom output filename (default: report_<label>.html)")
+    p.add_argument("--install", action="store_true", help="Install the /whatidid Claude Code skill and exit")
     return p
 
 
 def main() -> None:
     parser = _build_parser()
     args = parser.parse_args()
+
+    if args.install:
+        _install_skill()
+        sys.exit(0)
 
     today = date.today()
 

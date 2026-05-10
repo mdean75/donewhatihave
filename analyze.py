@@ -222,10 +222,15 @@ def _prepare_prompt(sessions: list) -> str:
     return _build_analysis_prompt(transcript, domain_list, tech_list)
 
 
+def has_cli_fallback() -> bool:
+    """Return True if the claude CLI is available as an analysis fallback."""
+    import shutil
+    return bool(shutil.which("claude"))
+
+
 def _call_claude_cli(prompt: str) -> dict | None:
     import subprocess
-    import shutil
-    if not shutil.which("claude"):
+    if not has_cli_fallback():
         return None
     try:
         result = subprocess.run(

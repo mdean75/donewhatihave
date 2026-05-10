@@ -61,33 +61,15 @@ All of these are accepted:
 
 You can add `/whatidid` as a slash command so it's available directly inside any Claude Code session.
 
-**1. Create the skill directory:**
+**1. Run the installer:**
 
 ```bash
-mkdir -p ~/.claude/skills/whatidid
+python3 whatidid.py --install
 ```
 
-**2. Create `~/.claude/skills/whatidid/SKILL.md`** with the following content (update the path to match where you cloned this repo):
+This writes the skill file to `~/.claude/skills/whatidid/SKILL.md` with the correct path baked in automatically.
 
-```markdown
----
-description: Generate a Claude Code activity report for today or a specific date. Use when asked "what did I do today", "show my activity", or "generate a report". Accepts the same date arguments as the CLI (e.g. /whatidid --from 7D).
-argument-hint: "[--date DATE | --from DATE [--to DATE] | --refresh]"
-allowed-tools: Bash(python3 /path/to/claude-whatidid/whatidid.py*)
----
-
-Run the claude-whatidid report tool:
-
-\```!
-python3 /path/to/claude-whatidid/whatidid.py --no-open $ARGUMENTS
-\```
-
-Summarize the activity report above. Call out the most significant goals accomplished, total estimated human-equivalent hours, and any patterns worth noting. Keep it to 3–5 bullet points.
-```
-
-Replace `/path/to/claude-whatidid` with the actual path where you cloned the repo.
-
-**3. Use it in any Claude Code session:**
+**2. Use it in any Claude Code session:**
 
 ```
 /whatidid                    # today

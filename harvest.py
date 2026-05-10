@@ -12,6 +12,8 @@ from datetime import datetime
 from pathlib import Path
 
 PROJECTS_DIR = Path.home() / ".claude" / "projects"
+_HOME = Path.home()
+_SELF_PATTERN = _re.compile(r'whatidid|claude-whatidid|activity report', _re.I)
 
 _LOGIC_EXTS = {
     ".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".rs", ".java", ".cs",
@@ -308,6 +310,16 @@ def _parse_session(jsonl_file: Path, target_date: str) -> dict | None:
     if not user_messages:
         return None
 
+    tool_invocations = sum(len(m.get("tools_after", [])) for m in messages if m["role"] == "user")
+
+    # Filter ghost sessions: 1 turn, no tools, no files — no real signal
+    if len(user_messages) <= 1 and tool_invocations == 0 and not files_touched:
+        return None
+
+    # Filter self-recording: home-dir sessions whose content is a whatidid invocation
+    if Path(cwd) == _HOME and _SELF_PATTERN.search(user_messages[0].get("text", "")):
+        return None
+
     # Classify tool types
     reads = edits = runs = searches = 0
     for m in messages:
@@ -331,8 +343,6 @@ def _parse_session(jsonl_file: Path, target_date: str) -> dict | None:
         logic_frac = logic_files / len(files_touched)
     else:
         logic_frac = 1.0
-
-    tool_invocations = sum(len(m.get("tools_after", [])) for m in messages if m["role"] == "user")
 
     return {
         "session_id":        session_id,
