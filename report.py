@@ -80,43 +80,184 @@ def _kpi_card(value: str, label: str, sub: str = "") -> str:
     </td>"""
 
 
-def _kpi_section(goals: list, analysis: dict, n_sessions: int, total_prs: int = 0, total_commits: int = 0) -> str:
-    total_human_h   = sum(g.get("human_hours", 0) for g in goals)
-    active_days     = max(1, len(analysis.get("active_dates", ["x"])))
-
-    _seen_metric_keys: set = set()
-    total_active_min = 0
-    total_tool_invocations = 0
-    for _key, _m in analysis.get("session_metrics", {}).items():
-        if isinstance(_m, str):
+def _aggregate_time(analysis: dict) -> tuple[float, float]:
+    """Return (total_active_hours, total_human_hours) aggregated across all session metrics."""
+    total_active_min = 0.0
+    seen: set = set()
+    for key, m in analysis.get("session_metrics", {}).items():
+        if isinstance(m, str):
             continue
-        if "|" in _key:
-            _date, _proj = _key.split("|", 1)
-            _canon_key = (_date, _proj.replace("\\", "/").split("/")[-1].lower().strip().replace(" ", "-"))
+        if "|" in key:
+            _date, proj = key.split("|", 1)
+            canon = (_date, proj.replace("\\", "/").split("/")[-1].lower().strip().replace(" ", "-"))
         else:
-            _canon_key = (_key,)
-        if _canon_key in _seen_metric_keys:
+            canon = (key,)
+        if canon in seen:
             continue
-        _seen_metric_keys.add(_canon_key)
-        total_active_min += _m.get("active_minutes", 0)
-        total_tool_invocations += _m.get("tool_invocations", 0)
+        seen.add(canon)
+        total_active_min += m.get("active_minutes", 0)
+    goals = analysis.get("goals", [])
+    total_human_h = sum(g.get("human_hours", 0) for g in goals)
+    return total_active_min / 60, total_human_h
 
-    if total_active_min >= 60:
-        active_val = f"{total_active_min / 60:.1f}h"
-    else:
-        active_val = f"{total_active_min:.0f}m"
-    active_sub = f"{active_days} active day{'s' if active_days != 1 else ''}"
 
-    if total_active_min > 0:
-        speed_x = total_human_h / (total_active_min / 60)
-        speed_val = f"{speed_x:.1f}×"
-    else:
-        speed_val = "—"
+def _impact_hero(analysis: dict, target_date: str) -> str:
+    """Top-of-report hero block: the two numbers that matter for AI productivity reporting."""
+    active_h, human_h = _aggregate_time(analysis)
+
+    if active_h <= 0 or human_h <= 0:
+        return ""
+
+    speed_x    = human_h / active_h
+    saved_h    = human_h - active_h
+    n_sessions = analysis.get("sessions_count", 0)
+    projects   = analysis.get("projects", [])
+    n_projects = len(projects)
+    method     = analysis.get("analysis_method", "ai")
+
+    active_str = _fmt_h(active_h)
+    human_str  = _fmt_h(human_h)
+    saved_str  = _fmt_h(saved_h)
+    speed_str  = f"{speed_x:.1f}×"
+
+    method_note = (
+        "Estimated by AI analysis of full session transcripts, calibrated against "
+        "peer-reviewed LLM productivity research (Cambon et al. 2023, Peng et al. 2023)."
+        if method == "ai" else
+        "Estimated using heuristic formula (AI analysis unavailable). "
+        "Re-run with --refresh for AI-calibrated results."
+    )
+    method_color = C["muted"] if method == "ai" else C["orange"]
+
+    saved_color = C["green"] if saved_h > 0 else C["muted"]
+
+    return f"""
+  <tr>
+    <td style="padding:0;border-left:1px solid {C['border']};border-right:1px solid {C['border']}">
+      <table width="100%" cellpadding="0" cellspacing="0"
+             style="border-collapse:collapse">
+
+        <!-- header bar -->
+        <tr>
+          <td colspan="3" bgcolor="#0f172a"
+              style="background:linear-gradient(135deg,#0f172a,#1e293b);
+                     padding:12px 24px 10px;text-align:center">
+            <div style="font-size:9px;font-weight:700;text-transform:uppercase;
+                        letter-spacing:1.8px;color:rgba(255,255,255,0.5)">
+              AI Productivity Impact &nbsp;·&nbsp; {target_date}
+            </div>
+          </td>
+        </tr>
+
+        <!-- three-column metric row -->
+        <tr>
+          <!-- left: time in Claude -->
+          <td style="width:33%;background:#ffffff;padding:20px 16px 16px;
+                     text-align:center;border-right:1px solid {C['border']}">
+            <div style="font-size:9px;font-weight:700;text-transform:uppercase;
+                        letter-spacing:1.2px;color:{C['muted']};margin-bottom:8px">
+              Time in Claude
+            </div>
+            <div style="font-size:36px;font-weight:800;color:{C['text']};
+                        line-height:1;letter-spacing:-1px">
+              {active_str}
+            </div>
+            <div style="font-size:11px;color:{C['muted']};margin-top:6px">
+              actual working time
+            </div>
+          </td>
+
+          <!-- center: speed multiplier -->
+          <td style="width:34%;background:{C['accent']};padding:20px 16px 16px;
+                     text-align:center">
+            <div style="font-size:9px;font-weight:700;text-transform:uppercase;
+                        letter-spacing:1.2px;color:rgba(255,255,255,0.65);margin-bottom:8px">
+              Speed Multiplier
+            </div>
+            <div style="font-size:52px;font-weight:900;color:#ffffff;
+                        line-height:1;letter-spacing:-2px">
+              {speed_str}
+            </div>
+            <div style="font-size:11px;color:rgba(255,255,255,0.7);margin-top:6px">
+              faster than unassisted
+            </div>
+          </td>
+
+          <!-- right: work equivalent -->
+          <td style="width:33%;background:#ffffff;padding:20px 16px 16px;
+                     text-align:center;border-left:1px solid {C['border']}">
+            <div style="font-size:9px;font-weight:700;text-transform:uppercase;
+                        letter-spacing:1.2px;color:{C['muted']};margin-bottom:8px">
+              Work Equivalent
+            </div>
+            <div style="font-size:36px;font-weight:800;color:{C['text']};
+                        line-height:1;letter-spacing:-1px">
+              {human_str}
+            </div>
+            <div style="font-size:11px;color:{C['muted']};margin-top:6px">
+              without AI assistance
+            </div>
+          </td>
+        </tr>
+
+        <!-- time saved bar -->
+        <tr>
+          <td colspan="3"
+              style="background:{C['green_lt']};padding:10px 24px;text-align:center;
+                     border-top:1px solid {C['border']}">
+            <span style="font-size:13px;font-weight:700;color:{saved_color}">
+              {saved_str} saved
+            </span>
+            <span style="font-size:11px;color:{C['muted']};margin:0 10px">&middot;</span>
+            <span style="font-size:11px;color:{C['muted']}">
+              {n_sessions} session{'s' if n_sessions != 1 else ''}
+              across {n_projects} project{'s' if n_projects != 1 else ''}
+            </span>
+          </td>
+        </tr>
+
+        <!-- methodology footnote -->
+        <tr>
+          <td colspan="3"
+              style="background:{C['subtle']};padding:7px 24px;
+                     border-top:1px solid {C['border']}">
+            <span style="font-size:9px;color:{method_color}">
+              &#128202; <em>{method_note}</em>
+            </span>
+          </td>
+        </tr>
+
+      </table>
+    </td>
+  </tr>"""
+
+
+def _kpi_section(goals: list, analysis: dict, n_sessions: int, total_prs: int = 0, total_commits: int = 0) -> str:
+    active_h, total_human_h = _aggregate_time(analysis)
+    active_days = max(1, len(analysis.get("active_dates", ["x"])))
+
+    total_tool_invocations = 0
+    seen: set = set()
+    for key, m in analysis.get("session_metrics", {}).items():
+        if isinstance(m, str):
+            continue
+        if "|" in key:
+            _date, proj = key.split("|", 1)
+            canon = (_date, proj.replace("\\", "/").split("/")[-1].lower().strip().replace(" ", "-"))
+        else:
+            canon = (key,)
+        if canon in seen:
+            continue
+        seen.add(canon)
+        total_tool_invocations += m.get("tool_invocations", 0)
 
     h_str = _fmt_h(total_human_h)
     effort_sub = (f'<a href="#evidence-hdr" style="color:{C["accent"]};'
                   f'text-decoration:none;font-size:9px" onclick="toggleDetail(\'evidence\');'
                   f'return false;">see evidence &#9656;</a>')
+
+    active_str = _fmt_h(active_h)
+    active_sub = f"{active_days} active day{'s' if active_days != 1 else ''}"
 
     tools_val = f"{total_tool_invocations:,}" if total_tool_invocations else "—"
     tools_sub = f"{n_sessions} session{'s' if n_sessions != 1 else ''}"
@@ -131,9 +272,8 @@ def _kpi_section(goals: list, analysis: dict, n_sessions: int, total_prs: int = 
                border-left:1px solid {C['border']};border-right:1px solid {C['border']}">
       <table width="100%" cellpadding="0" cellspacing="0">
         <tr>
-          {_kpi_card(h_str, "Human Effort<br>Equivalent", effort_sub)}
-          {_kpi_card(active_val, "Active<br>Time", active_sub)}
-          {_kpi_card(speed_val, "Speed<br>Multiplier", "vs. unassisted expert")}
+          {_kpi_card(h_str, "Work Equivalent<br>(no AI)", effort_sub)}
+          {_kpi_card(active_str, "Time in<br>Claude", active_sub)}
           {_kpi_card(tools_val, "Tool<br>Invocations", tools_sub)}
           {_kpi_card(files_val, "Files<br>Modified", files_sub)}
         </tr>
@@ -1559,6 +1699,8 @@ window.onload = function() {
   </tr>
 
   {heuristic_banner}
+
+  {_impact_hero(analysis, target_date)}
 
   <!-- NARRATIVE -->
   <tr>
