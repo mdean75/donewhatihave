@@ -18,16 +18,21 @@ _SKILL_TEMPLATE = """\
 ---
 description: Generate a Claude Code activity report for today or a specific date. Use when asked "what did I do today", "show my activity", or "generate a report". Accepts the same date arguments as the CLI (e.g. /whatidid --from 7D).
 argument-hint: "[--date DATE | --from DATE [--to DATE] | --refresh]"
-allowed-tools: Bash(python3 {script_path}*)
+allowed-tools: Bash({wrapper_path}*)
 ---
 
 Run the claude-whatidid report tool:
 
 ```!
-python3 {script_path} --no-open $ARGUMENTS
+{wrapper_path} --no-open $ARGUMENTS
 ```
 
 Summarize the activity report above. Call out the most significant goals accomplished, total estimated human-equivalent hours, and any patterns worth noting. Keep it to 3-5 bullet points.
+"""
+
+_WRAPPER_TEMPLATE = """\
+#!/bin/sh
+exec python3 {script_path} "$@"
 """
 
 
@@ -35,12 +40,27 @@ Summarize the activity report above. Call out the most significant goals accompl
 
 def _install_skill() -> None:
     script_path = Path(__file__).resolve()
+
+    # Write wrapper to ~/.local/bin/whatidid so the skill doesn't embed the project path
+    bin_dir = Path.home() / ".local" / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    wrapper_path = bin_dir / "whatidid"
+    wrapper_path.write_text(_WRAPPER_TEMPLATE.format(script_path=script_path), encoding="utf-8")
+    wrapper_path.chmod(0o755)
+    print(f"Installed wrapper        ->  {wrapper_path}")
+
     skill_dir = Path.home() / ".claude" / "skills" / "whatidid"
     skill_file = skill_dir / "SKILL.md"
     skill_dir.mkdir(parents=True, exist_ok=True)
-    skill_file.write_text(_SKILL_TEMPLATE.format(script_path=script_path), encoding="utf-8")
+    skill_file.write_text(
+        _SKILL_TEMPLATE.format(wrapper_path=wrapper_path),
+        encoding="utf-8",
+    )
     print(f"Installed /whatidid skill  ->  {skill_file}")
     print("Use /whatidid inside any Claude Code session.")
+    if str(bin_dir) not in os.environ.get("PATH", ""):
+        print(f"\n  Note: add {bin_dir} to your PATH if you want to run `whatidid` from the terminal:"
+              f"\n    echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc")
 
 
 # ── date parsing ─────────────────────────────────────────────────────────────

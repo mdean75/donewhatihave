@@ -67,7 +67,13 @@ You can add `/whatidid` as a slash command so it's available directly inside any
 python3 whatidid.py --install
 ```
 
-This writes the skill file to `~/.claude/skills/whatidid/SKILL.md` with the correct path baked in automatically.
+This does two things:
+- Writes a launcher script to `~/.local/bin/whatidid` pointing at the cloned repo
+- Writes the skill file to `~/.claude/skills/whatidid/SKILL.md` referencing that launcher
+
+The skill references `~/.local/bin/whatidid` rather than the project directory directly, so it keeps working even if you share the skill file with teammates — each person just runs `--install` once to wire up their own copy.
+
+If you move or re-clone the repo, re-run `--install` to update the launcher.
 
 **2. Use it in any Claude Code session:**
 
