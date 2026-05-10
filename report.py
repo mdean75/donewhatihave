@@ -653,7 +653,7 @@ def _work_pattern(sessions: list) -> str:
   </tr>"""
 
 
-def _collaboration_intent(sessions: list, project_label_map: dict = None) -> str:
+def _collaboration_intent(sessions: list, project_label_map: dict = None, analysis: dict = None) -> str:
     """Section: 'How I Collaborated' — card grid showing how Claude contributed."""
     from harvest import compute_active_time_quality, _QUALITY_COLORS
 
@@ -689,7 +689,11 @@ def _collaboration_intent(sessions: list, project_label_map: dict = None) -> str
     high_value_pct = max(0, min(100, round(high_value_raw)))
     course_pct     = round(course_raw)
     delegating_pct = round(delegating_raw)
-    total_str      = f"{total:.0f}m" if total < 60 else f"{total / 60:.1f}h"
+    if analysis is not None:
+        active_h, _ = _aggregate_time(analysis)
+        total_str = f"{active_h * 60:.0f}m" if active_h < 1 else f"{active_h:.1f}h"
+    else:
+        total_str = f"{total:.0f}m" if total < 60 else f"{total / 60:.1f}h"
     n_modes        = len([m for m in sorted_modes if m[1] >= 0.1])
 
     hv_names = sorted(m.lower() for m, meta in MODE_META.items() if meta.get("high_value"))
@@ -1744,7 +1748,7 @@ window.onload = function() {
 
   {_skills_mobilized(goals)}
 
-  {_collaboration_intent(sessions, project_label_map)}
+  {_collaboration_intent(sessions, project_label_map, analysis)}
 
   {_work_pattern(sessions)}
 
