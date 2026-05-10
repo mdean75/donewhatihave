@@ -1645,7 +1645,7 @@ window.onload = function() {
       <div style="font-size:11px;color:{C['text']};line-height:1.5">
         {scope} used <strong>heuristic fallback</strong> because the AI analysis API was unavailable.
         Re-run with <code style="font-size:10px;background:#fff;padding:1px 5px;border-radius:3px">
-        python whatidid.py --refresh</code> when the API is available for precise results.
+        python donewhatihave.py --refresh</code> when the API is available for precise results.
       </div>
     </td>
   </tr>"""

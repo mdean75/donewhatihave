@@ -23,10 +23,10 @@ export ANTHROPIC_API_KEY=sk-ant-...
 ## Usage
 
 ```bash
-python3 whatidid.py                           # today
-python3 whatidid.py --date 2026-05-09         # specific day
-python3 whatidid.py --from 7D                 # last 7 days
-python3 whatidid.py --from 2026-05-01 --to 2026-05-08  # date range
+python3 donewhatihave.py                           # today
+python3 donewhatihave.py --date 2026-05-09         # specific day
+python3 donewhatihave.py --from 7D                 # last 7 days
+python3 donewhatihave.py --from 2026-05-01 --to 2026-05-08  # date range
 ```
 
 The report opens automatically in your browser and is saved as `report_<date>.html`.
@@ -59,29 +59,31 @@ All of these are accepted:
 
 ## Claude Code slash command
 
-You can add `/whatidid` as a slash command so it's available directly inside any Claude Code session.
+You can add `/donewhatihave` as a slash command so it's available directly inside any Claude Code session.
+
+> **Why `/donewhatihave`?** It's Yoda-speak for "what have I done" — a deliberate nod to the Jedi master's inverted syntax, and a clear distinction from Microsoft's Copilot equivalent. Slash commands have autocomplete assistance, so the extra characters cost nothing in practice.
 
 **1. Run the installer:**
 
 ```bash
-python3 whatidid.py --install
+python3 donewhatihave.py --install
 ```
 
 This does two things:
-- Writes a launcher script to `~/.local/bin/whatidid` pointing at the cloned repo
-- Writes the skill file to `~/.claude/skills/whatidid/SKILL.md` referencing that launcher
+- Writes a launcher script to `~/.local/bin/donewhatihave` pointing at the cloned repo
+- Writes the skill file to `~/.claude/skills/donewhatihave/SKILL.md` referencing that launcher
 
-The skill references `~/.local/bin/whatidid` rather than the project directory directly, so it keeps working even if you share the skill file with teammates — each person just runs `--install` once to wire up their own copy.
+The skill references `~/.local/bin/donewhatihave` rather than the project directory directly, so it keeps working even if you share the skill file with teammates — each person just runs `--install` once to wire up their own copy.
 
 If you move or re-clone the repo, re-run `--install` to update the launcher.
 
 **2. Use it in any Claude Code session:**
 
 ```
-/whatidid                    # today
-/whatidid --date 2026-05-09  # specific day
-/whatidid --from 7D          # last 7 days
-/whatidid --refresh          # bypass cache
+/donewhatihave                    # today
+/donewhatihave --date 2026-05-09  # specific day
+/donewhatihave --from 7D          # last 7 days
+/donewhatihave --refresh          # bypass cache
 ```
 
 The skill runs the report, saves the HTML file, and asks Claude to give a brief verbal summary of what it found. The `--no-open` flag is included automatically since opening a browser from inside a Claude Code chat doesn't work; open `report_<date>.html` manually if you want the full visual report.
@@ -101,7 +103,7 @@ Results are cached in `cache/<date>.json`. Re-running the same date uses the cac
 The default analysis model is `claude-haiku-4-5-20251001` (fast, cheap). Override it:
 
 ```bash
-WHATIDID_MODEL=claude-sonnet-4-6 python3 whatidid.py
+WHATIDID_MODEL=claude-sonnet-4-6 python3 donewhatihave.py
 ```
 
 ## No API key
