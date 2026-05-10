@@ -149,12 +149,14 @@ def _parse_records(jsonl_file: Path) -> list:
 
 
 def _merge_subagent_records(session_uuid: Path, target_date: str,
-                            messages: list, files_touched: set):
-    """Parse subagent JSONL files and fold their activity into the parent session."""
+                            messages: list, files_touched: set) -> int:
+    """Parse subagent JSONL files and fold their activity into the parent session.
+    Returns the number of subagent files merged."""
     subagent_dir = session_uuid / "subagents"
     if not subagent_dir.exists():
-        return
+        return 0
 
+    merged = 0
     for agent_file in subagent_dir.glob("*.jsonl"):
         records = _parse_records(agent_file)
 
@@ -165,6 +167,8 @@ def _merge_subagent_records(session_uuid: Path, target_date: str,
         )
         if not has_date:
             continue
+
+        merged += 1
 
         pending_tools: list = []
         for r in records:
@@ -204,6 +208,8 @@ def _merge_subagent_records(session_uuid: Path, target_date: str,
 
         if pending_tools and messages and messages[-1]["role"] == "user":
             messages[-1]["tools_after"].extend(pending_tools)
+
+    return merged
 
 
 def _parse_session(jsonl_file: Path, target_date: str) -> dict | None:
@@ -304,7 +310,7 @@ def _parse_session(jsonl_file: Path, target_date: str) -> dict | None:
 
     # Pull in subagent activity
     subagent_parent = jsonl_file.parent / jsonl_file.stem
-    _merge_subagent_records(subagent_parent, target_date, messages, files_touched)
+    subagents_merged = _merge_subagent_records(subagent_parent, target_date, messages, files_touched)
 
     user_messages = [m for m in messages if m["role"] == "user"]
     if not user_messages:
@@ -368,6 +374,7 @@ def _parse_session(jsonl_file: Path, target_date: str) -> dict | None:
         "files_touched":     sorted(files_touched),
         "lines_logic":       0,
         "lines_boilerplate": 0,
+        "subagents_merged":  subagents_merged,
     }
 
 

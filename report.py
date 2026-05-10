@@ -5,6 +5,7 @@ Layout: Act 1 (Story) → Act 2 (Journey) → Act 3 (Evidence)
   Act 2: How I Collaborated → What Got Built → Skills Augmented → When I Worked
   Act 3: What Got Accomplished → By the Numbers → Estimation Evidence
 """
+import os
 from datetime import datetime, timezone
 from harvest import compute_elapsed_minutes
 
@@ -61,7 +62,7 @@ def _fmt_ms(ms: int) -> str:
 
 
 HOURLY_RATE = 72        # $/hr — blended professional services rate (conservative)
-CLAUDE_MONTHLY = 20    # Claude Pro $/month (conservative; API users spend more
+CLAUDE_MONTHLY = int(os.environ.get("WHATIDID_MONTHLY_COST", "20"))  # override if you pay more
 
 
 def _kpi_card(value: str, label: str, sub: str = "") -> str:
@@ -120,8 +121,9 @@ def _kpi_section(goals: list, analysis: dict, n_sessions: int, total_prs: int = 
     tools_val = f"{total_tool_invocations:,}" if total_tool_invocations else "—"
     tools_sub = f"{n_sessions} session{'s' if n_sessions != 1 else ''}"
 
-    pr_commit_val = f"{total_prs}"
-    pr_commit_sub = f"{total_commits} commit{'s' if total_commits != 1 else ''}"
+    n_files = len(analysis.get("files_modified", []))
+    files_val = str(n_files) if n_files else "—"
+    files_sub = "files modified"
 
     return f"""
   <tr>
@@ -133,7 +135,7 @@ def _kpi_section(goals: list, analysis: dict, n_sessions: int, total_prs: int = 
           {_kpi_card(active_val, "Active<br>Time", active_sub)}
           {_kpi_card(speed_val, "Speed<br>Multiplier", "vs. unassisted expert")}
           {_kpi_card(tools_val, "Tool<br>Invocations", tools_sub)}
-          {_kpi_card(pr_commit_val, "PRs<br>Merged", pr_commit_sub)}
+          {_kpi_card(files_val, "Files<br>Modified", files_sub)}
         </tr>
       </table>
     </td>
@@ -182,7 +184,7 @@ def _leverage_banner(goals: list, analysis: dict) -> str:
                   <div style="font-size:18px;font-weight:700;color:#fff;margin-top:4px">
                     ${seat_cost}/mo</div>
                   <div style="font-size:11px;color:rgba(255,255,255,0.7);margin-top:2px">
-                    Claude Pro subscription</div>
+                    Claude Pro · set WHATIDID_MONTHLY_COST to override</div>
                 </td>
               </tr>
             </table>
@@ -850,20 +852,18 @@ def _estimation_waterfall_inner(goals: list, analysis: dict) -> str:
         turns = metrics.get("substantive_turns")
         if turns is None:
             turns = metrics.get("conversation_turns", 0)
-        logic_lines = metrics.get("lines_logic")
-        if logic_lines is None:
-            logic_lines = metrics.get("lines_added", 0)
+        edits       = metrics.get("edits", 0)
         read_calls  = metrics.get("reads", 0) + metrics.get("searches", 0)
         tools       = metrics.get("tool_invocations", 0)
         active      = metrics.get("active_minutes", 0)
+        iter_depth  = metrics.get("iteration_depth", 0)
         active_str  = f"{active:.0f}m" if active else "&mdash;"
+        iter_str    = f"{iter_depth:.1f}×" if iter_depth > 1 else "&mdash;"
         ai_h        = _fmt_h(g.get("human_hours", 0))
         formula_h   = _fmt_h(fe["total"])
 
         int_label = f"turns {_fmt_h(fe['turns_h'])}"
-        formula_parts = f"{int_label} + lines {_fmt_h(fe['lines_h'])} + reads {_fmt_h(fe['reads_h'])} + tools {_fmt_h(fe['tools_h'])}"
-
-        lines_display = f'+{logic_lines}' if logic_lines else "&mdash;"
+        formula_parts = f"{int_label} + reads {_fmt_h(fe['reads_h'])} + tools {_fmt_h(fe['tools_h'])}"
 
         title = g.get("label") or g.get("title", "")
         if len(title) > 40:
@@ -877,7 +877,7 @@ def _estimation_waterfall_inner(goals: list, analysis: dict) -> str:
                      var show=rows.length && rows[0].style.display==='none';
                      for(var j=0;j<rows.length;j++){{rows[j].style.display=show?'':'none';}}
                      this.style.display='none';">
-          <td colspan="8" style="padding:6px 10px;text-align:center;font-size:11px;
+          <td colspan="9" style="padding:6px 10px;text-align:center;font-size:11px;
                      font-weight:600;color:{C['accent']}">
             &#9660; Show {n_extra} more project{'s' if n_extra != 1 else ''}</td>
         </tr>"""
@@ -894,12 +894,13 @@ def _estimation_waterfall_inner(goals: list, analysis: dict) -> str:
           <td style="padding:4px 5px;font-size:11px;color:{C['text']};text-align:center;
                      font-weight:600">{turns}</td>
           <td style="padding:4px 5px;font-size:11px;color:{C['text']};text-align:center;
-                     font-weight:600">{lines_display}</td>
+                     font-weight:600">{edits}</td>
           <td style="padding:4px 5px;font-size:11px;color:{C['text']};text-align:center;
                      font-weight:600">{read_calls}</td>
           <td style="padding:4px 5px;font-size:11px;color:{C['text']};text-align:center;
                      font-weight:600">{tools}</td>
           <td style="padding:4px 5px;font-size:11px;color:{C['muted']};text-align:center">{active_str}</td>
+          <td style="padding:4px 5px;font-size:11px;color:{C['muted']};text-align:center">{iter_str}</td>
           <td class="formula-col" style="padding:4px 5px;text-align:center;vertical-align:middle;display:none" rowspan="2">
             <div style="font-size:14px;font-weight:700;color:{C['accent']}">{formula_h}</div>
             <div style="font-size:8px;color:{C['muted']};text-transform:uppercase;margin-top:1px">formula</div>
@@ -910,7 +911,7 @@ def _estimation_waterfall_inner(goals: list, analysis: dict) -> str:
           </td>
         </tr>
         <tr{extra_attrs}>
-          <td colspan="5" style="padding:2px 5px 6px;text-align:center;border-bottom:1px solid {C['border']};
+          <td colspan="6" style="padding:2px 5px 6px;text-align:center;border-bottom:1px solid {C['border']};
                      font-size:9px;color:{C['muted']}">
             {formula_parts}</td>
         </tr>"""
@@ -918,7 +919,7 @@ def _estimation_waterfall_inner(goals: list, analysis: dict) -> str:
     rows += f"""
         <tr style="background:{C['accent_lt']}">
           <td style="padding:8px 8px;border-top:2px solid {C['border']};
-                     font-size:11px;font-weight:700;color:{C['accent']};text-align:right" colspan="6">
+                     font-size:11px;font-weight:700;color:{C['accent']};text-align:right" colspan="7">
             Total</td>
           <td class="formula-col" style="padding:8px 5px;border-top:2px solid {C['border']};text-align:center;display:none">
             <div style="font-size:16px;font-weight:700;color:{C['accent']}">{_fmt_h(total_formula_h)}</div>
@@ -947,10 +948,11 @@ def _estimation_waterfall_inner(goals: list, analysis: dict) -> str:
         <tr style="background:{C['accent_lt']}">
           <th style="{th_style};text-align:left;width:20%">Project</th>
           <th style="{th_style};width:9%">Turns</th>
-          <th style="{th_style};width:12%">Lines</th>
+          <th style="{th_style};width:9%">Edits</th>
           <th style="{th_style};width:9%">Reads</th>
           <th style="{th_style};width:9%">Tools</th>
-          <th style="{th_muted};width:9%">Active</th>
+          <th style="{th_muted};width:8%">Active</th>
+          <th style="{th_muted};width:8%">Iter.</th>
           <th class="formula-col" style="{th_style};width:9%;display:none">Formula</th>
           <th style="{th_style.replace(f"color:{C['accent']}", f"color:{C['green']}")};width:9%">AI Est.</th>
         </tr>
@@ -1064,16 +1066,16 @@ def _narrative_block(goals: list, fallback: str) -> str:
     return opening
 
 
-def _activity_bar(analysis: dict) -> str:
+def _activity_bar(analysis: dict, sessions: list = None) -> str:
     """By the Numbers section — tool invocations, sessions, files, models."""
     files_mod = analysis.get("files_modified", [])
     n_sessions = analysis.get("sessions_count", 0)
     projects = analysis.get("projects", [])
     active_days = max(1, len(analysis.get("active_dates", ["x"])))
 
-    # Aggregate tool invocations from session_metrics
+    # Aggregate metrics from session_metrics
     _seen: set = set()
-    total_tools = 0
+    total_tools = total_reads = total_edits = total_runs = total_searches = 0
     total_active_min = 0
     for _key, _m in analysis.get("session_metrics", {}).items():
         if isinstance(_m, str):
@@ -1086,27 +1088,65 @@ def _activity_bar(analysis: dict) -> str:
         if _canon in _seen:
             continue
         _seen.add(_canon)
-        total_tools += _m.get("tool_invocations", 0)
+        total_tools   += _m.get("tool_invocations", 0)
+        total_reads    += _m.get("reads", 0)
+        total_edits    += _m.get("edits", 0)
+        total_runs     += _m.get("runs", 0)
+        total_searches += _m.get("searches", 0)
         total_active_min += _m.get("active_minutes", 0)
 
-    file_names = [p.replace("\\", "/").split("/")[-1] for p in files_mod[:3]]
-    extra_files = len(files_mod) - 3
-    files_html = ""
-    if file_names:
-        parts = [f'<span style="font-size:10px;color:{C["accent"]};font-weight:500">&#128196; {f}</span>'
-                 for f in file_names]
-        if extra_files > 0:
-            parts.append(f'<span style="font-size:10px;color:{C["muted"]}">+{extra_files} more</span>')
-        files_html = (
-            '&nbsp;&nbsp;·&nbsp;&nbsp;'
-            '<span style="font-size:10px;font-weight:700;text-transform:uppercase;'
-            f'letter-spacing:0.7px;color:{C["muted"]};margin-right:6px">Files</span>'
-            + "&nbsp;".join(parts)
+    # Subagent count from sessions
+    total_subagents = sum(s.get("subagents_merged", 0) for s in (sessions or []))
+
+    # Models used across sessions
+    models = {}
+    for s in (sessions or []):
+        m = s.get("model_used", "")
+        if m:
+            models[m] = models.get(m, 0) + 1
+    model_str = ""
+    if models:
+        top_model = max(models, key=models.get)
+        short = top_model.split("-")[1] if "-" in top_model else top_model
+        short = short.capitalize()
+        if len(models) > 1:
+            model_str = f"{short} +{len(models)-1} more"
+        else:
+            model_str = short
+
+    active_str  = f"{total_active_min:.0f}m" if total_active_min < 60 else f"{total_active_min / 60:.1f}h"
+    days_label  = f"{active_days} day{'s' if active_days != 1 else ''}"
+    projs_label = f"{len(projects)} project{'s' if len(projects) != 1 else ''}"
+
+    breakdown_parts = []
+    if total_reads:    breakdown_parts.append(f"{total_reads} reads")
+    if total_edits:    breakdown_parts.append(f"{total_edits} edits")
+    if total_runs:     breakdown_parts.append(f"{total_runs} runs")
+    if total_searches: breakdown_parts.append(f"{total_searches} searches")
+    breakdown_html = (
+        f'<span style="font-size:10px;color:{C["muted"]}"> · ' +
+        " · ".join(breakdown_parts) + "</span>"
+    ) if breakdown_parts else ""
+
+    subagent_html = ""
+    if total_subagents:
+        subagent_html = (
+            f'&nbsp;&nbsp;·&nbsp;&nbsp;'
+            f'<span style="font-size:10px;font-weight:700;text-transform:uppercase;'
+            f'letter-spacing:0.7px;color:{C["muted"]};margin-right:6px">Subagents</span>'
+            f'<span style="font-size:11px;color:{C["text"]}">'
+            f'<strong>{total_subagents}</strong>'
+            f'<span style="font-size:10px;color:{C["muted"]}"> spawned</span></span>'
         )
 
-    active_str = f"{total_active_min:.0f}m" if total_active_min < 60 else f"{total_active_min / 60:.1f}h"
-    days_label = f"{active_days} day{'s' if active_days != 1 else ''}"
-    projs_label = f"{len(projects)} project{'s' if len(projects) != 1 else ''}"
+    model_html = ""
+    if model_str:
+        model_html = (
+            f'&nbsp;&nbsp;·&nbsp;&nbsp;'
+            f'<span style="font-size:10px;font-weight:700;text-transform:uppercase;'
+            f'letter-spacing:0.7px;color:{C["muted"]};margin-right:6px">Model</span>'
+            f'<span style="font-size:11px;color:{C["text"]}">{model_str}</span>'
+        )
 
     return f"""
   <tr>
@@ -1133,7 +1173,8 @@ def _activity_bar(analysis: dict) -> str:
       <span style="font-size:11px;color:{C['text']}">
         <span style="color:{C['muted']}">Active time</span> <strong>{active_str}</strong>
       </span>
-      {files_html}
+      {subagent_html}
+      {model_html}
     </td>
   </tr>
   <tr>
@@ -1142,8 +1183,7 @@ def _activity_bar(analysis: dict) -> str:
       <span style="font-size:10px;font-weight:700;text-transform:uppercase;
                    letter-spacing:0.7px;color:{C['muted']};margin-right:10px">Tools</span>
       <span style="font-size:11px;color:{C['text']}">
-        <strong>{total_tools:,}</strong> tool invocations
-        <span style="font-size:10px;color:{C['muted']}">across all sessions</span>
+        <strong>{total_tools:,}</strong> invocations{breakdown_html}
       </span>
     </td>
   </tr>"""
@@ -1182,6 +1222,8 @@ def _goal_context_bar(g: dict, session_lookup: dict) -> str:
 
     path   = sess.get("project_path", "")
     branch = sess.get("branch", "")
+    model  = sess.get("model_used", "")
+    subagents = sess.get("subagents_merged", 0)
 
     parts = []
     if path:
@@ -1194,6 +1236,17 @@ def _goal_context_bar(g: dict, session_lookup: dict) -> str:
         parts.append(
             f'<span style="font-size:10px;color:{C["muted"]};margin-right:12px">'
             f'&#9135; <strong>{branch}</strong></span>'
+        )
+    if model:
+        short_model = model.split("-")[1].capitalize() if "-" in model else model
+        parts.append(
+            f'<span style="font-size:10px;color:{C["muted"]};margin-right:12px">'
+            f'&#129302; {short_model}</span>'
+        )
+    if subagents:
+        parts.append(
+            f'<span style="font-size:10px;color:{C["muted"]};margin-right:12px">'
+            f'&#128101; {subagents} subagent{"s" if subagents != 1 else ""}</span>'
         )
 
     if not parts:
@@ -1344,9 +1397,6 @@ def _share_bar(target_date: str, goals: list, headline: str, total_human_h: floa
       </span>
     </td>
   </tr>"""
-
-
-REPO_URL = "https://github.com/microsoft/What-I-Did-Copilot"
 
 
 def generate_html(target_date: str, analysis: dict, sessions: list,
@@ -1556,7 +1606,7 @@ window.onload = function() {
 
   {_work_pattern(sessions)}
 
-  {_activity_bar(analysis)}
+  {_activity_bar(analysis, sessions)}
 
   <!-- ESTIMATION EVIDENCE -->
   <tr>
